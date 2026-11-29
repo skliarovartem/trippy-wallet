@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;" />
+  <title>Trippy Wallet</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="drag-region"></div>
+      <div class="brand">Trippy Wallet</div>
+      <div class="side-section-title">Profiles</div>
+      <ul id="profile-list" class="profile-list"></ul>
+      <div class="sidebar-footer">
+        <button id="btn-new-profile" class="btn btn-primary btn-block">+ New profile</button>
+        <button id="btn-settings" class="btn btn-ghost btn-block">Settings</button>
+        <div id="rpc-status" class="rpc-status">
+          <span class="dot"></span><span id="rpc-status-text">RPC</span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="drag-region"></div>
+
+      <!-- Empty state -->
+      <section id="view-empty" class="view empty-state">
+        <div>
+          <h2>No profile selected</h2>
+          <p>Create a profile (a private key protected by a password) or pick one on the left.</p>
+        </div>
+      </section>
+
+      <!-- Locked profile -->
+      <section id="view-locked" class="view hidden">
+        <div class="lock-card">
+          <h2 id="locked-name"></h2>
+          <div class="mono muted" id="locked-address"></div>
+          <form id="unlock-form" class="form">
+            <label>Password
+              <input type="password" id="unlock-password" autocomplete="off" required />
+            </label>
+            <div class="form-error" id="unlock-error"></div>
+            <div class="row gap">
+              <button type="submit" class="btn btn-primary">Unlock</button>
+              <button type="button" id="btn-delete-locked" class="btn btn-danger-ghost">Delete profile</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- Unlocked profile -->
+      <section id="view-profile" class="view hidden">
+        <header class="profile-header">
+          <div class="grow" style="min-width:0">
+            <h1 id="profile-name"></h1>
+            <div class="address-row">
+              <span class="mono" id="profile-address"></span>
+              <button class="icon-btn" id="btn-copy-address" title="Copy address">copy</button>
+            </div>
+          </div>
+          <div class="row gap">
+            <button id="btn-refresh" class="btn btn-ghost" title="Refresh ETH and token balances">Refresh</button>
+            <button id="btn-send-log" class="btn btn-ghost" title="Every send attempt, step by step">Send log</button>
+            <button id="btn-lock" class="btn btn-ghost">Lock</button>
+            <button id="btn-profile-menu" class="btn btn-ghost" title="Rename / reveal key / delete">…</button>
+          </div>
+        </header>
+
+        <div class="card balance-card">
+          <div>
+            <div class="card-label">ETH balance</div>
+            <div class="balance"><span id="eth-balance">–</span> <span class="unit">ETH</span></div>
+            <div class="muted small" id="gas-info"></div>
+          </div>
+          <button id="btn-send" class="btn btn-primary">Send ETH</button>
+        </div>
+
+        <div class="card tokens-card">
+          <div class="card-head">
+            <div class="card-label">Tokens</div>
+            <button id="btn-add-token" class="btn btn-small btn-ghost">+ Add ERC20</button>
+          </div>
+          <div id="token-list" class="token-list"></div>
+          <div class="card-foot">
+            <div id="rpc-attempts" class="attempts"></div>
+            <div id="balance-status" class="muted small"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ===== Modals ===== -->
+  <div id="modal-backdrop" class="modal-backdrop hidden"></div>
+
+  <div id="modal-new-profile" class="modal hidden">
+    <h2>New profile</h2>
+    <form id="new-profile-form" class="form">
+      <label>Name <input id="np-name" required maxlength="40" /></label>
+      <label>Private key <span class="muted small">(leave empty to generate a new one)</span>
+        <div class="row gap">
+          <input id="np-key" class="mono grow" autocomplete="off" placeholder="0x…" />
+          <button type="button" id="np-from-text-toggle" class="btn btn-small btn-ghost" title="Derive the key from a passphrase: privateKey = sha256(text)">From text</button>
+        </div>
+      </label>
+      <div id="np-from-text" class="derive hidden">
+        <label>Text / passphrase
+          <textarea id="np-text" rows="3" class="mono" autocomplete="off" spellcheck="false" placeholder="Any text. privateKey = sha256(text)"></textarea>
+        </label>
+        <div class="derive-out">
+          <div><span class="muted small">Address</span><div class="mono" id="np-derived-address">–</div></div>
+          <div class="muted small">The private key is derived inside the app and never shown here; reveal it later via "…" → Reveal private key.</div>
+        </div>
+        <p class="muted small"><b>While this text is filled in, the profile is created from it</b> (the Private key field above is ignored). Deterministic: the same text always gives the same key, and anyone who guesses the text owns the wallet. Use a long, unique phrase. Hashed exactly as typed (case, spaces, line breaks matter).</p>
+        <div class="row gap end">
+          <button type="button" id="np-derived-copy" class="btn btn-small btn-ghost" disabled>Copy address</button>
+        </div>
+      </div>
+      <label>Password <input id="np-pass" type="password" required minlength="8" autocomplete="new-password" /></label>
+      <label>Repeat password <input id="np-pass2" type="password" required autocomplete="new-password" /></label>
+      <p class="muted small">The password becomes the AES-256 key (via scrypt) that encrypts the private key on disk. There is no recovery if you forget it.</p>
+      <div class="form-error" id="np-error"></div>
+      <div class="row gap end">
+        <button type="button" class="btn btn-ghost modal-close">Cancel</button>
+        <button type="submit" id="np-create" class="btn btn-primary">Create</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="modal-add-token" class="modal hidden">
+    <h2>Add ERC20 token</h2>
+    <form id="add-token-form" class="form">
+      <label>Contract address <input id="at-address" class="mono" required placeholder="0x…" /></label>
+      <div class="form-error" id="at-error"></div>
+      <div class="row gap end">
+        <button type="button" class="btn btn-ghost modal-close">Cancel</button>
+        <button type="submit" class="btn btn-primary">Add</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="modal-send" class="modal hidden">
+    <h2>Send</h2>
+    <form id="send-form" class="form">
+      <label>Asset
+        <select id="send-asset" class="select"><option value="eth">ETH</option></select>
+      </label>
+      <label>To <input id="send-to" class="mono" required placeholder="0x…" /></label>
+      <label>Amount
+        <div class="row gap">
+          <input id="send-amount" type="text" inputmode="decimal" required placeholder="0.0" />
+          <button type="button" id="send-max" class="btn btn-small btn-ghost">Max</button>
+        </div>
+        <span class="muted small" id="send-available"></span>
+      </label>
+      <div id="send-estimate" class="estimate hidden"></div>
+      <div class="form-error" id="send-error"></div>
+      <div class="row gap end">
+        <button type="button" class="btn btn-ghost modal-close">Cancel</button>
+        <button type="button" id="send-estimate-btn" class="btn btn-ghost">Estimate fee</button>
+        <button type="submit" id="send-confirm-btn" class="btn btn-primary" disabled>Confirm &amp; send</button>
+      </div>
+    </form>
+    <div id="send-result" class="hidden"></div>
+  </div>
+
+  <div id="modal-settings" class="modal modal-wide hidden">
+    <h2>Settings</h2>
+    <div class="form">
+      <div class="card-label">RPC nodes</div>
+      <div id="rpc-list" class="rpc-list"></div>
+      <div class="row gap">
+        <input id="rpc-new" class="mono grow" placeholder="https://…" />
+        <button id="rpc-add" class="btn btn-ghost">Add</button>
+      </div>
+      <p class="muted small" style="margin:4px 0 0">Every call tries these nodes in order, active first. If one fails, the next is used and the failure is shown under the balances.</p>
+      <div class="card-label" style="margin-top:18px">Background watcher</div>
+      <div class="row gap wrap">
+        <label class="inline"><input type="checkbox" id="watch-notify" /> Desktop notifications for incoming ETH / tokens</label>
+      </div>
+      <div class="row gap">
+        <label class="inline">Poll every <input id="watch-interval" type="number" min="5" max="600" step="1" style="width:80px" /> seconds</label>
+        <button id="watch-save" class="btn btn-ghost">Save</button>
+        <button id="watch-test" class="btn btn-ghost">Test notification</button>
+      </div>
+      <p class="muted small">All profiles are watched (locked ones too) while the app is running: ETH and token balances are compared each poll, and any increase triggers a notification.</p>
+      <div id="watcher-status" class="muted small"></div>
+      <div class="form-error" id="settings-error"></div>
+      <div class="row end" style="margin-top:10px"><button class="btn btn-primary modal-close">Done</button></div>
+    </div>
+  </div>
+
+  <div id="modal-sendlog" class="modal modal-wide hidden">
+    <div class="card-head"><h2 style="margin:0">Send log</h2><button id="sendlog-check" class="btn btn-small btn-ghost" title="Compare confirmed vs pending nonce on every node">Check pending</button></div>
+    <div id="sendlog-pending" class="small" style="margin:8px 0"></div>
+    <div id="sendlog-list" class="loglist"></div>
+    <div class="row end" style="margin-top:10px"><button class="btn btn-primary modal-close">Close</button></div>
+  </div>
+
+  <div id="modal-profile-menu" class="modal hidden">
+    <h2>Profile</h2>
+    <form id="rename-form" class="form">
+      <label>Rename <input id="rename-name" maxlength="40" required /></label>
+      <div class="row end"><button type="submit" class="btn btn-ghost">Rename</button></div>
+    </form>
+    <hr />
+    <form id="export-form" class="form">
+      <label>Reveal private key <input id="export-pass" type="password" placeholder="Password" required autocomplete="off" /></label>
+      <div class="row end"><button type="submit" class="btn btn-ghost">Reveal</button></div>
+      <div id="export-result" class="mono small reveal hidden"></div>
+    </form>
+    <hr />
+    <form id="delete-form" class="form">
+      <label>Delete profile <input id="delete-pass" type="password" placeholder="Password to confirm" required autocomplete="off" /></label>
+      <div class="row end"><button type="submit" class="btn btn-danger">Delete permanently</button></div>
+    </form>
+    <div class="form-error" id="menu-error"></div>
+    <div class="row end" style="margin-top:8px"><button class="btn btn-ghost modal-close">Close</button></div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>
